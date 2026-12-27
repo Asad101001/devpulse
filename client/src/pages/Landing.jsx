@@ -30,7 +30,7 @@ const Landing = () => {
     <div className="min-h-screen bg-[#FF6B00] text-black font-['Outfit'] selection:bg-black selection:text-[#FFD600] overflow-x-hidden">
       <div className="bg-black text-white py-3 border-b-[6px] border-black whitespace-nowrap overflow-hidden">
         <div className="inline-block animate-marquee font-[900] uppercase italic text-2xl tracking-tighter">
-          OPERATIONAL ANALYTICS // SIGNAL STRENGTH REPORTING // BURNOUT DETECTION MATRIX // GROQ POWERED INFERENCE // NO USER TRACKING // END TO END SIGNAL ENCRYPTION // 
+          OPERATIONAL ANALYTICS // SIGNAL STRENGTH REPORTING // BURNOUT DETECTION MATRIX // GROQ POWERED INFERENCE // NO USER TRACKING // TLS IN TRANSIT // 
           OPERATIONAL ANALYTICS // SIGNAL STRENGTH REPORTING // BURNOUT DETECTION MATRIX // GROQ POWERED INFERENCE // NO USER TRACKING // END TO END SIGNAL ENCRYPTION // 
         </div>
       </div>
@@ -54,14 +54,14 @@ const Landing = () => {
       <main className="grid grid-cols-1 lg:grid-cols-12 gap-0 border-b-[6px] border-black bg-white">
         <div className="lg:col-span-7 flex flex-col justify-center gap-8 p-10 lg:p-20 border-r-[6px] border-black">
           <div className="inline-block bg-[#FF6B00] text-white px-4 py-1 font-[900] uppercase text-xs self-start rotate-[-2deg] border-2 border-black">
-            System Status: Operational
+            System Status: Deployment Ready
           </div>
           <h1 className="text-6xl md:text-8xl font-[900] leading-[0.85] tracking-tighter uppercase italic">
             ANALYZE <br />
             <span className="bg-black px-4 py-3 text-[#FFD600] inline-block mt-4 rotate-[1deg] border-none">YOUR PULSE.</span>
           </h1>
           <p className="text-xl font-bold leading-[1.2] max-w-xl uppercase italic opacity-70">
-            Real-time signal analysis. Burnout risk mitigation. Brutalist telemetry for the high-intensity engineer.
+            On-demand signal analysis. Workload pattern visibility. Brutalist telemetry for the high-intensity engineer.
           </p>
           <button 
             onClick={onViewStats}
@@ -97,13 +97,13 @@ const Landing = () => {
           <LandingFeature 
             icon={<Cpu size={48} strokeWidth={3} />}
             title="AI Engine"
-            desc="GROQ POWERED INFERENCE ON EVERY COMMIT. RAW SIGNALS ONLY."
+            desc="OPTIONAL GROQ ANALYSIS FOR NEW COMMITS. RAW SIGNALS ONLY."
             color="#FF6B00"
           />
           <LandingFeature 
             icon={<Shield size={48} strokeWidth={3} />}
             title="System Integrity"
-            desc="ZERO DATA PERSISTENCE. ANALYSIS FLOSSES THROUGH MEMORY."
+            desc="MongoDB-backed telemetry with account-scoped access."
             color="#FFD600"
             textColor="black"
           />
@@ -134,7 +134,7 @@ const Landing = () => {
                Pulse IO operates on direct-to-metal principles. We don't store passwords. We don't track metrics. We solve burnout with raw engineering.
             </p>
             <div className="flex flex-wrap gap-4">
-               <SecurityChip label="AES 256 Signal" />
+               <SecurityChip label="TLS IN TRANSIT" />
                <SecurityChip label="TLS 1.3 Encr" />
                <SecurityChip label="JWT Auth Proc" />
             </div>

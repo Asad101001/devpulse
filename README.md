@@ -15,7 +15,7 @@
 
 <div align="center">
 
-<img src="https://img.shields.io/badge/STATUS-OPERATIONAL-FF6B00?style=for-the-badge&labelColor=000000"/>
+<img src="https://img.shields.io/badge/STATUS-READY-TO-DEPLOY-FF6B00?style=for-the-badge&labelColor=000000"/>
 <img src="https://img.shields.io/badge/GROQ-llama--3.1--8b-FFD600?style=for-the-badge&labelColor=000000"/>
 <img src="https://img.shields.io/badge/SIGNAL-ACTIVE-FF6B00?style=for-the-badge&labelColor=000000"/>
 
@@ -26,7 +26,7 @@
 
 <br/>
 
-[![Live App](https://img.shields.io/badge/LAUNCH_DEVPULSE-devpulse--app.onrender.com-FF6B00?style=for-the-badge&logo=render&logoColor=white&labelColor=000)](https://devpulse-app.onrender.com)
+[![Repository](https://img.shields.io/badge/SOURCE-GITHUB-181717?style=for-the-badge&logo=github&logoColor=white&labelColor=000)](https://github.com/Asad101001/devpulse)
 &nbsp;
 [![License](https://img.shields.io/badge/LICENSE-MIT-444444?style=for-the-badge&labelColor=000)](LICENSE)
 &nbsp;
@@ -42,7 +42,7 @@
 
 ## `// SYSTEM_BRIEFING`
 
-**DevPulse** connects to your GitHub account and runs every commit message through a **Groq-powered AI sentiment engine** — analyzing tone, cognitive load, burnout risk, and emotional resonance across your entire commit history. The result is a brutalistically-designed dashboard that tells you, with cold industrial precision, exactly how cooked you are.
+**DevPulse** connects to your GitHub account and analyzes new commit messages with an optional **Groq-powered AI sentiment engine** — analyzing tone, cognitive load, burnout risk, and emotional resonance across recent commit activity. The result is a brutalistically-designed dashboard that tells you, with cold industrial precision, exactly how cooked you are.
 
 No vague wellness scores. No friendly suggestions. Just raw signal telemetry about your engineering output — presented like a terminal that has seen too much.
 
@@ -67,7 +67,7 @@ No vague wellness scores. No friendly suggestions. Just raw signal telemetry abo
 <td width="50%">
 
 **🏗️ REPOSITORY STATS**
-- All synced repos with commit counts
+- Up to 5 recently pushed repositories per manual sync
 - Language detection per repo
 - Public / private signal classification
 - Last activity timestamp
@@ -125,7 +125,7 @@ No vague wellness scores. No friendly suggestions. Just raw signal telemetry abo
 │  Mongoose     ──►  MongoDB ODM (User / Repo / Commit models)     │
 │  Octokit      ──►  GitHub API (repos + commits pagination)       │
 │  Groq SDK     ──►  llama-3.1-8b-instant (sentiment + directive)  │
-│  Anthropic    ──►  Fallback LLM                                  │
+│  Groq fallback ─► Neutral analysis when key/provider unavailable │
 │  Helmet       ──►  Security headers + CSP                        │
 │  Rate Limiter ──►  100 req/15min per IP                          │
 │  Connect-Mongo──►  Session persistence in MongoDB               │
@@ -143,8 +143,8 @@ No vague wellness scores. No friendly suggestions. Just raw signal telemetry abo
 | **Database** | MongoDB Atlas + Mongoose 8 |
 | **Auth** | GitHub OAuth2 via Passport.js + JWT |
 | **AI — Primary** | Groq `llama-3.1-8b-instant` (sentiment + directive) |
-| **AI — Fallback** | Anthropic Claude SDK |
-| **GitHub API** | Octokit 5 (paginated commits, all repos) |
+| **AI — Fallback** | Neutral, non-AI fallback when Groq is unavailable |
+| **GitHub API** | Octokit 5 (bounded repository and commit pages) |
 | **Charts** | Recharts (BarChart + RadarChart) |
 | **Export** | `html-to-image` → PNG download / Web Share API |
 | **Sessions** | `express-session` + `connect-mongo` |
@@ -155,7 +155,7 @@ No vague wellness scores. No friendly suggestions. Just raw signal telemetry abo
 
 ## `// AI_PIPELINE`
 
-For each commit ingested, DevPulse fires a **Groq inference call** with this system prompt contract:
+For each new commit ingested (when Groq is configured), DevPulse can make a **Groq inference call** with this system prompt contract:
 
 ```
 INPUT:  Commit message string
@@ -168,7 +168,7 @@ OUTPUT: {
 }
 ```
 
-A **rate-limit backoff** system retries up to 3× on Groq 429s with exponential delay. Repos are processed in chunks of 3 concurrently to respect GitHub secondary rate limits.
+A **bounded sync** checks at most 5 recently pushed repositories and 10 commits per repository over the last 30 days. Repositories are processed sequentially; AI retries are capped. Failed AI analyses can be retried on a later manual sync.
 
 ```
 Dashboard metrics derived from last 100 signals:
@@ -181,7 +181,7 @@ Dashboard metrics derived from last 100 signals:
   topMood          = mode(moodTag)
 ```
 
-The **Executive Directive** is a separate LLM call — a ≤20-word industrial command generated from your aggregated stats. Think: HAL 9000 reviewing your sprint.
+The **Executive Directive** is generated once after a successful sync and cached. Ordinary statistics requests never call the AI provider.
 
 ---
 
@@ -192,7 +192,7 @@ The **Executive Directive** is a separate LLM call — a ≤20-word industrial c
 - Node.js ≥ 20
 - MongoDB Atlas URI (free tier works)
 - GitHub OAuth App → [github.com/settings/developers](https://github.com/settings/developers)
-- Groq API key → [console.groq.com](https://console.groq.com) (free)
+- Optional Groq API key → [console.groq.com](https://console.groq.com) (without it, neutral fallback analysis is used)
 
 ### Setup
 
@@ -208,10 +208,10 @@ npm run install:all
 cp .env.example server/.env
 # Fill in: MONGO_URI, JWT_SECRET, SESSION_SECRET,
 #          GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
-#          GITHUB_CALLBACK_URL, GROQ_API_KEY, CLIENT_URL
+#          GITHUB_CALLBACK_URL, TOKEN_ENCRYPTION_KEY, GROQ_API_KEY, CLIENT_URL
 
 # Configure client
-echo "VITE_API_URL=http://localhost:5000" > client/.env
+# Vite proxies /api to localhost:5000; no client .env is needed
 
 # Run both (concurrent)
 npm run dev
@@ -265,11 +265,15 @@ devpulse/
 
 ## `// DEPLOYMENT`
 
-**Render.com** (one-service full-stack):
+**Render.com** (one-service full-stack, explicitly Free):
 
 ```yaml
 # render.yaml
-buildCommand: npm install && npm run build && npm install --prefix server
+plan: free
+numInstances: 1
+autoDeployTrigger: "off"
+healthCheckPath: /api/v1/health
+buildCommand: npm ci --prefix client && npm run build --prefix client && npm ci --prefix server
 startCommand: node server/index.js
 ```
 
@@ -279,7 +283,6 @@ Required env vars on Render:
 
 ```
 NODE_ENV=production
-PORT=10000
 MONGO_URI=
 SESSION_SECRET=
 JWT_SECRET=
@@ -288,7 +291,6 @@ GITHUB_CLIENT_SECRET=
 GITHUB_CALLBACK_URL=https://your-app.onrender.com/api/v1/auth/github/callback
 GROQ_API_KEY=
 CLIENT_URL=https://your-app.onrender.com
-VITE_API_URL=https://your-app.onrender.com
 ```
 
 ---
@@ -303,7 +305,7 @@ VITE_API_URL=https://your-app.onrender.com
 | Rate Limiting | 100 req / 15min per IP on all `/api` routes |
 | CORS | Whitelist: `CLIENT_URL` + `localhost:5173/3000` only |
 | Secrets | `.env` never committed — `.gitignore` enforced |
-| Tokens | GitHub access tokens stored encrypted in MongoDB |
+| Tokens | GitHub access tokens encrypted with AES-256-GCM; encryption key stored only in environment secrets |
 
 ---
 

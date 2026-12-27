@@ -36,6 +36,7 @@ app.use(helmet({
   },
 }));
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -45,7 +46,7 @@ const limiter = rateLimit({
   legacyHeaders: false,
 });
 app.use('/api', limiter);
-const allowedOrigins = [process.env.CLIENT_URL, 'http://localhost:5173', 'http://localhost:3000'].filter(Boolean);
+const allowedOrigins = [process.env.CLIENT_URL, 'http://localhost:5173', 'http://localhost:3000', ...(process.env.CORS_ORIGINS || '').split(',')].map((origin) => origin.trim()).filter(Boolean);
 
 app.use(cors({
   origin: function (origin, callback) {
@@ -58,10 +59,10 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'fallback-secret-for-dev',
+  secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
   store: MongoStore.create({
@@ -69,6 +70,9 @@ app.use(session({
   }),
   cookie: {
     maxAge: 1000 * 60 * 60 * 24 * 7, // 1 week
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
   }
 }));
 
@@ -79,9 +83,10 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/data', dataRoutes);
 
 app.get('/api/v1/health', (req, res) => {
-  res.status(200).json({
-    success: true,
-    status: 'ok',
+  const databaseReady = mongoose.connection.readyState === 1;
+  res.status(databaseReady ? 200 : 503).json({
+    success: databaseReady,
+    status: databaseReady ? 'ok' : 'database_unavailable',
     timestamp: new Date().toISOString(),
   });
 });
@@ -108,18 +113,35 @@ app.use((req, res, next) => {
 
 app.use(globalErrorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
-if (process.env.MONGO_URI) {
-  mongoose.connect(process.env.MONGO_URI)
-    .then(() => {
-      app.listen(PORT, () => {});
-    })
-    .catch((err) => {
-      console.error('MongoDB connection error:', err);
-    });
-} else {
-  app.listen(PORT, () => {});
+export async function startServer() {
+  const required = [
+    'MONGO_URI',
+    'SESSION_SECRET',
+    'JWT_SECRET',
+    'TOKEN_ENCRYPTION_KEY',
+    'GITHUB_CLIENT_ID',
+    'GITHUB_CLIENT_SECRET',
+    'GITHUB_CALLBACK_URL',
+    'CLIENT_URL',
+  ];
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length) {
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+
+  await mongoose.connect(process.env.MONGO_URI);
+  return app.listen(PORT, '0.0.0.0', () => {
+    console.log(`DevPulse listening on port ${PORT}`);
+  });
+}
+
+if (process.env.NODE_ENV !== 'test') {
+  startServer().catch((error) => {
+    console.error('[Startup] DevPulse failed to start:', error.message);
+    process.exitCode = 1;
+  });
 }
 
 export default app;

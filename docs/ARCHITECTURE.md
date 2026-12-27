@@ -1,42 +1,38 @@
 # DevPulse — Architecture
-# Last Updated: March 2026
 
-## 1. High-Level Flow (The Pulse)
-1. **Sync**: User triggers sync on Dashboard.
-2. **Fetch**: Node.js backend fetches GitHub commits via Octokit SDK.
-3. **Analyze**: Commits are batched and sent to Groq AI (Llama 3.3).
-4. **Sentiment**: Groq returns a JSON score: Sentiment (0-100), Burnout (0-100), and a "Mood Vibe".
-5. **Persist**: Results are saved to MongoDB.
-6. **Visualize**: React frontend aggregates results into charts and weekly reports.
+## Deployment shape
 
-## 2. Technical Stack
-- **Frontend**: Vite + React 18, Tailwind CSS (Brutalist theme), Recharts (Analytics).
-- **Backend**: Express 5 (latest Node features), Passport.js (GitHub OAuth).
-- **Database**: MongoDB Atlas (M0 Free Tier).
-- **AI Hardware**: Groq (Llama-3.3-70b-versatile) — chosen for inference speed and free tier throughput.
-- **AI Soft Fallback**: Anthropic Claude Haiku 4.5.
+DevPulse runs as one Render **Free web service**. Express serves the built Vite client and the API from the same origin. MongoDB Atlas stores user, repository, and commit records.
 
-## 3. Data Models
-### User
-- `githubId`, `username`, `accessToken`, `syncStatus`, `lastSyncedAt`.
+There is no Render worker, cron service, Redis instance, persistent disk, or separate frontend service in the deployment Blueprint.
 
-### Repo
-- `githubRepoId`, `name`, `language`, `userId`.
+## Request and synchronization flow
 
-### Commit
-- `sha`, `message`, `timestamp`, `sentimentScore`, `burnoutIndex`, `moodTag`, `aiSummary`.
-- *BurnoutIndex high if commits are constant, late at night, or high-frustration.*
+1. A user signs in through GitHub OAuth.
+2. The backend stores the GitHub access token on the user record. The token field is excluded from normal Mongoose queries and is selected explicitly only for synchronization. It is encrypted at rest with AES-256-GCM and excluded from normal Mongoose queries. The encryption key is a required secret and must be backed up; rotating it without re-encryption makes stored tokens unreadable.
+3. A user manually requests a sync. Dashboard statistics reads never trigger synchronization.
+4. A database-backed per-user lock prevents duplicate syncs. A stale lock can be reclaimed after 15 minutes.
+5. Each sync checks at most 5 recently pushed repositories, 10 commits per repository, and the preceding 30 days. Repositories and commits are processed sequentially.
+6. New commit messages are optionally analyzed by Groq. If Groq is unavailable, neutral degraded results are stored and can be retried during a later manual sync.
+7. The executive directive is generated once at the end of a sync and cached on the user record. Statistics requests do not call the AI provider.
+8. While a sync is active, the dashboard polls a lightweight status endpoint every 15 seconds, with a five-minute polling cap.
 
-## 4. Security Patterns
-- **JWT**: Stateless authentication for the API.
-- **Sessions**: Stored in MongoStore (connect-mongo) to persist OAuth state during redirects.
-- **CSRF**: Mitigated via CORS origin-locking to `CLIENT_URL`.
-- **Octokit**: Uses the user's personal access token, never stored in plain-text logs.
+## Reliability boundaries
 
-## 5. Directory Mapping
-| Directory | Purpose |
-|-----------|---------|
-| `server/routes` | API entry points |
-| `server/services` | Logic (AI, GitHub, Aggregations) |
-| `client/src/pages` | UI Views |
-| `client/src/context` | Global State (Auth) |
+The sync currently runs in the web process; it is not a durable background job. A Render restart can interrupt an in-progress sync. The lock's stale timeout lets the user retry safely, and already-completed commit analyses are skipped on subsequent runs. This is an intentional trade-off to avoid adding a paid worker or queue to a hobby deployment.
+
+Free Render instances can restart at any time and lose local filesystem changes. Persistent application data therefore belongs in MongoDB, not on the Render filesystem.
+
+## Resource limits
+
+The sync caps and sequential processing are deliberate controls for Render's 512 MB Free instance and external API usage. Do not add uptime pingers: inbound traffic every 15 minutes prevents Render from spinning the service down.
+
+The Render Blueprint explicitly sets `plan: free`, one instance, manual deploys, and a health check. Workspace billing limits and outbound bandwidth are configured separately in Render settings.
+
+## Security notes
+
+- JWT and session secrets are required at startup; there are no development fallback secrets in production.
+- The OAuth callback puts the JWT in the URL fragment, not the query string, so it is not sent in the callback HTTP request.
+- The `/auth/me` response is an allowlist and never returns the GitHub access token.
+- GitHub tokens are encrypted at rest with AES-256-GCM. Treat the encryption key, MongoDB access, and backups as sensitive.
+- The API uses Helmet, CORS allowlisting, rate limiting, a request-body size limit, and secure session-cookie flags in production.
