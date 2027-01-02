@@ -1,9 +1,15 @@
+import dotenv from 'dotenv';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 import passport from 'passport';
 import { Strategy as GitHubStrategy } from 'passport-github2';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import User from '../models/User.model.js';
+import { encryptToken } from '../utils/tokenCrypto.js';
+
+dotenv.config({ path: join(dirname(fileURLToPath(import.meta.url)), '../.env') });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -41,7 +47,7 @@ passport.use(new GitHubStrategy({
         displayName: profile.displayName || profile.username,
         avatarUrl: profile._json.avatar_url,
         email: profile.emails && profile.emails.length > 0 ? profile.emails[0].value : null,
-        githubAccessToken: accessToken,
+        githubAccessToken: encryptToken(accessToken),
       };
 
       if (user) {

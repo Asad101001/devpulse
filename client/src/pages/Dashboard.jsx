@@ -73,9 +73,41 @@ const Dashboard = () => {
   }, [isAuthenticated]);
 
   React.useEffect(() => {
-    let interval;
-    if (isSyncing) interval = setInterval(fetchStats, 3000);
-    return () => clearInterval(interval);
+    if (!isSyncing) return undefined;
+
+    let attempts = 0;
+    let timer;
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled) return;
+      attempts += 1;
+      try {
+        const { data } = await api.get('/data/sync-status');
+        if (cancelled) return;
+        if (data.data.syncStatus !== 'syncing') {
+          setIsSyncing(false);
+          await fetchStats();
+          return;
+        }
+      } catch (err) {
+        if (cancelled) return;
+        // Never keep a free instance awake indefinitely if status checks fail.
+      }
+
+      if (cancelled) return;
+      if (attempts >= 20) {
+        setIsSyncing(false);
+        notify('Sync is taking longer than expected. Automatic polling stopped.');
+        return;
+      }
+      timer = setTimeout(poll, 15000);
+    };
+
+    timer = setTimeout(poll, 15000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [isSyncing]);
 
   const handleSync = async () => {
@@ -224,7 +256,7 @@ const Dashboard = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b-[6px] border-black pb-6">
           <div>
             <div className="inline-block bg-black text-white px-2 py-0.5 font-black uppercase tracking-widest text-[9px] mb-3">
-              Sync Status: {isSyncing ? 'Active Scanning' : 'Ready'} // Last: {new Date(stats.lastSyncedAt).toLocaleTimeString()}
+              Sync Status: {isSyncing ? 'Active Scanning' : stats.syncStatus === 'error' ? 'Sync Error' : stats.syncStatus === 'syncing' ? 'Polling Paused' : 'Ready'} // Last: {stats.lastSyncedAt ? new Date(stats.lastSyncedAt).toLocaleTimeString() : 'Never'}
             </div>
             <h1 className="text-4xl font-[900] text-black tracking-tighter leading-none italic uppercase">
               {activeTab === 'summary' ? 'Operational Feed.' : activeTab === 'repos' ? 'Repository Stats.' : activeTab === 'wrapped' ? 'Wrapped Signal.' : 'System Settings.'}

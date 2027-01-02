@@ -1,24 +1,27 @@
-import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Zap } from 'lucide-react';
 
 const AuthCallback = () => {
-  const [searchParams] = useSearchParams();
   const { login } = useAuth();
   const navigate = useNavigate();
+  const handled = useRef(false);
 
   useEffect(() => {
-    const token = searchParams.get('token');
+    if (handled.current) return;
+    handled.current = true;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get('token');
+
     if (token) {
-      console.log('[Auth] Token detected. Initiating SESSION_ESTABLISHMENT.');
       login(token);
+      window.history.replaceState(null, '', window.location.pathname);
       navigate('/dashboard', { replace: true });
     } else {
-      console.warn('[Auth] No token found. Redirecting to ROOT_OS.');
-      navigate('/', { replace: true });
+      navigate('/?auth=failed', { replace: true });
     }
-  }, [searchParams, login, navigate]);
+  }, [login, navigate]);
 
   return (
     <div className="min-h-screen bg-[#FFD600] flex flex-col items-center justify-center p-10 text-center">
